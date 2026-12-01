@@ -259,7 +259,9 @@ QString RewindManager::formatDate(double ms) const {
 // ------------------------------------------------------------- снимки (CEF)
 
 void RewindManager::onPageLoaded(CefRefPtr<CefBrowser> browser) {
-  const QString url = qs(browser->GetMainFrame()->GetURL());
+  const CefRefPtr<CefFrame> frame = mainFrame(browser);
+  if (!frame) return;
+  const QString url = qs(frame->GetURL());
   if (!eligible(url)) return;
   const QString token = QString::number(++tokenCounter_);
   {
@@ -269,7 +271,7 @@ void RewindManager::onPageLoaded(CefRefPtr<CefBrowser> browser) {
   const QString js = QString::fromUtf8(kCaptureJs).replace("TOKEN", token);
   // Даём странице дорисоваться (ленивая подгрузка, шрифты).
   CefPostDelayedTask(TID_UI, new FunctionTask([browser, js] {
-    browser->GetMainFrame()->ExecuteJavaScript(cs(js), "crumb://rewind", 0);
+    if (auto f = mainFrame(browser)) f->ExecuteJavaScript(cs(js), "crumb://rewind", 0);
   }), 1800);
 }
 
@@ -621,7 +623,7 @@ void RewindManager::nextWatch() {
     currentWatchUrl_ = w.value("url").toString();
     watchTimeout_->start(45000);
     if (watchBrowser_) {
-      watchBrowser_->GetMainFrame()->LoadURL(cs(currentWatchUrl_));
+      if (auto f = mainFrame(watchBrowser_)) f->LoadURL(cs(currentWatchUrl_));
     } else if (!watchCreating_) {
       watchCreating_ = true;
       CefWindowInfo info;
@@ -653,7 +655,7 @@ void RewindManager::onWatchPageLoaded() {
         "console.log('CRUMB_RW_W:%2:'+JSON.stringify(e?(e.innerText||'').trim().slice(0,4000):null))},2500)")
                            .arg(sel).arg(currentWatch_);
     CefRefPtr<CefBrowser> b = watchBrowser_;
-    postToCefUi([b, js] { b->GetMainFrame()->ExecuteJavaScript(cs(js), "crumb://rewind-watch", 0); });
+    postToCefUi([b, js] { if (auto f = mainFrame(b)) f->ExecuteJavaScript(cs(js), "crumb://rewind-watch", 0); });
   }, Qt::QueuedConnection);
 }
 

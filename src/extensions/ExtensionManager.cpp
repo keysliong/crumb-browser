@@ -171,7 +171,7 @@ void ExtensionManager::onBridgeLoaded() {
 }
 
 void ExtensionManager::run(const QString& js) {
-  if (bridge_) bridge_->GetMainFrame()->ExecuteJavaScript(CefString(js.toStdWString()), "crumb://extensions-bridge", 0);
+  if (auto f = mainFrame(bridge_)) f->ExecuteJavaScript(CefString(js.toStdWString()), "crumb://extensions-bridge", 0);
 }
 
 void ExtensionManager::refresh() { run("window.__crumbList && window.__crumbList()"); }

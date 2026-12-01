@@ -48,6 +48,9 @@ void applyToChromium(const QString& key) {
     rt->setPreference("profile.password_manager_enabled", false);
     // Подсказки Chromium из истории полей вылезали бы поверх списка паролей Crumb.
     rt->setPreference("autofill.profile_enabled", false);
+    // Вкладки восстанавливает сам Crumb; Chromium после вылета свои окна не возвращает
+    // (5 — открыть новую вкладку вместо прошлого сеанса).
+    rt->setPreference("session.restore_on_startup", 5);
   }
   if (all || key == "debugConsoleLog")
     rt->setConsoleLog(s->get("debugConsoleLog").toBool());

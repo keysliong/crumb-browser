@@ -8,6 +8,7 @@
 
 #include "cef/BrowserClient.h"
 #include "cef/CefRuntime.h"
+#include "cef/CefTask.h"
 #include "history/HistoryManager.h"
 #include "ui/NativeWindow.h"
 #include "ui/UrlUtil.h"
@@ -96,7 +97,7 @@ void BrowserView::closeBrowser() {
 }
 
 void BrowserView::executeJavaScript(const QString& code) {
-  if (browser_) browser_->GetMainFrame()->ExecuteJavaScript(toCef(code), "crumb://internal", 0);
+  if (auto f = mainFrame(browser_)) f->ExecuteJavaScript(toCef(code), "crumb://internal", 0);
 }
 
 void BrowserView::find(const QString& text, bool forward, bool matchCase, bool findNext) {
@@ -122,7 +123,7 @@ void BrowserView::navigate(const QString& input) {
   const QString target = UrlUtil::fixup(input);
   if (target.isEmpty()) return;
   if (browser_) {
-    browser_->GetMainFrame()->LoadURL(toCef(target));
+    if (auto f = mainFrame(browser_)) f->LoadURL(toCef(target));
     focusPage();
   } else {
     setInitialUrl(target);

@@ -35,6 +35,12 @@ class StrayClient final : public CefClient, public CefLifeSpanHandler, public Ce
                        const CefString& url) override {
     const QString u = QString::fromStdWString(url.ToWString());
     if (!frame->IsMain() || u.isEmpty() || u == QLatin1String("about:blank")) return;
+    // Служебная страница моста расширений (её Chromium мог «восстановить» после вылета) —
+    // просто закрываем, вкладкой не открываем.
+    if (u.startsWith(QLatin1String("chrome://extensions"))) {
+      browser->GetHost()->CloseBrowser(true);
+      return;
+    }
     CefRuntime::instance()->notifyStrayUrl(u);
     browser->GetHost()->CloseBrowser(true);
   }
@@ -62,6 +68,11 @@ void CrumbCefApp::OnBeforeCommandLineProcessing(const CefString& process_type,
   // Звук и видео могут стартовать без жеста пользователя: плееры (Яндекс Музыка и
   // т.п.) сами переключают треки и запускают воспроизведение из скриптов.
   command_line->AppendSwitchWithValue("autoplay-policy", "no-user-gesture-required");
+  // Диагностика (только для разработки): CRUMB_DEVTOOLS_PORT=9222 — список вкладок и фреймов
+  // по http://127.0.0.1:9222/json. В обычном запуске порт не открывается.
+  if (qEnvironmentVariableIsSet("CRUMB_DEVTOOLS_PORT"))
+    command_line->AppendSwitchWithValue("remote-debugging-port",
+                                        qEnvironmentVariable("CRUMB_DEVTOOLS_PORT").toStdWString());
 #if defined(__linux__)
   // Окна страниц встраиваются в окно Crumb через X11 (на Wayland — XWayland).
   command_line->AppendSwitchWithValue("ozone-platform", "x11");

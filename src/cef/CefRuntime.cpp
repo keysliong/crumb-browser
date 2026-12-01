@@ -69,6 +69,16 @@ bool CefRuntime::initialize(const CefMainArgs& args, CefRefPtr<CefApp> app) {
 
   if (!CefInitialize(args, settings, app, nullptr)) return false;
 
+  // Chromium пишет cookie на диск пачками (раз в ~30 с): если Crumb вылетит, свежие
+  // входы на сайты пропадут. Сбрасываем на диск чаще.
+  auto* flush = new QTimer(this);
+  connect(flush, &QTimer::timeout, this, [] {
+    postToCefUi([] {
+      if (auto m = CefCookieManager::GetGlobalManager(nullptr)) m->FlushStore(nullptr);
+    });
+  });
+  flush->start(15000);
+
 #if !defined(_WIN32)
   pump_ = new QTimer(this);
   connect(pump_, &QTimer::timeout, [] { CefDoMessageLoopWork(); });
