@@ -1484,7 +1484,7 @@ Item {
                         ColumnLayout {
                             spacing: 2
                             CText { text: "Crumb " + Qt.application.version; size: 20; font.weight: Font.DemiBold }
-                            CText { text: qsTr("Движок Chromium 156 · интерфейс Qt %1").arg("6.10"); size: 13; color: Theme.onSurfaceVariant }
+                            CText { text: qsTr("На базе Chromium 149 · интерфейс Qt %1").arg("6.10"); size: 13; color: Theme.onSurfaceVariant }
                             CText { text: qsTr("Шрифт Roboto Flex (OFL) · цвета Material Color Utilities"); size: 13; color: Theme.onSurfaceVariant }
                         }
                     }

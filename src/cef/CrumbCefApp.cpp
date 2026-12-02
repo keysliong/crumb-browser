@@ -68,6 +68,13 @@ void CrumbCefApp::OnBeforeCommandLineProcessing(const CefString& process_type,
   // Звук и видео могут стартовать без жеста пользователя: плееры (Яндекс Музыка и
   // т.п.) сами переключают треки и запускают воспроизведение из скриптов.
   command_line->AppendSwitchWithValue("autoplay-policy", "no-user-gesture-required");
+  // Private State Tokens и Topics: во встроенном Chromium API видно странице, но ключей
+  // нет и сеть отвергает их заголовки (Forbidden Sec- header) — фрейм капчи Cloudflare
+  // Turnstile падал, сайты писали «не удалось подтвердить, что вы не робот».
+  // Без этих API капча работает как в браузерах, где их нет.
+  command_line->AppendSwitchWithValue("disable-blink-features",
+                                      "PrivateStateTokens,TrustTokens,BrowsingTopics,BrowsingTopicsXHR");
+  // (disable-features=PrivateStateTokens здесь нельзя: Chromium падает при запуске.)
   // Диагностика (только для разработки): CRUMB_DEVTOOLS_PORT=9222 — список вкладок и фреймов
   // по http://127.0.0.1:9222/json. В обычном запуске порт не открывается.
   if (qEnvironmentVariableIsSet("CRUMB_DEVTOOLS_PORT"))
