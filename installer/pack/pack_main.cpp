@@ -38,6 +38,9 @@ bool isUiFile(const std::string& rel) {
 
 bool skipFile(const fs::path& p) {
   const std::string ext = lower(p.extension().string());
+  // *.old*.exe — занятые файлы, переименованные во время пересборки; crumb_icongen — инструмент сборки.
+  const std::string name = lower(p.filename().string());
+  if (name.find(".old") != std::string::npos || name == "crumb_icongen.exe") return true;
   return ext == ".pdb" || ext == ".lib" || ext == ".exp" || ext == ".ilk" || ext == ".log";
 }
 

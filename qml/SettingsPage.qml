@@ -1463,13 +1463,6 @@ Item {
                     checked: Settings.debugConsoleLog
                     onToggled: (on) => Settings.debugConsoleLog = on
                 }
-                SAction {
-                    label: qsTr("Диагностика звука и видео")
-                    hint: qsTr("chrome://media-internals — что делает плеер и почему остановился")
-                    keywords: "media internals звук видео плеер"
-                    icon: "\uE8D6"; buttonText: qsTr("Открыть")
-                    onTriggered: CefRuntime.openUrlRequest("chrome://media-internals/")
-                }
                 SSwitch {
                     label: qsTr("Предлагать сделать браузером по умолчанию")
                     checked: Settings.askDefaultBrowser

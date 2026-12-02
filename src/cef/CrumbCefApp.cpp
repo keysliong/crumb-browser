@@ -73,7 +73,9 @@ void CrumbCefApp::OnBeforeCommandLineProcessing(const CefString& process_type,
   // Turnstile падал, сайты писали «не удалось подтвердить, что вы не робот».
   // Без этих API капча работает как в браузерах, где их нет.
   command_line->AppendSwitchWithValue("disable-blink-features",
-                                      "PrivateStateTokens,TrustTokens,BrowsingTopics,BrowsingTopicsXHR");
+                                      "PrivateStateTokens,TrustTokens,BrowsingTopics,BrowsingTopicsXHR,TopicsAPI,"
+                                      "TopicsXHR,TopicsDocumentAPI,TopicsImgAPI,AttributionReporting,"
+                                      "SharedStorageAPI,Fledge,PrivateAggregationApi,AdInterestGroupAPI");
   // (disable-features=PrivateStateTokens здесь нельзя: Chromium падает при запуске.)
   // Диагностика (только для разработки): CRUMB_DEVTOOLS_PORT=9222 — список вкладок и фреймов
   // по http://127.0.0.1:9222/json. В обычном запуске порт не открывается.

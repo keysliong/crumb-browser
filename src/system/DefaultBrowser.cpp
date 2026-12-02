@@ -56,7 +56,8 @@ DefaultBrowser* DefaultBrowser::create(QQmlEngine*, QJSEngine*) {
 }
 
 DefaultBrowser::DefaultBrowser() {
-  registerBrowser();
+  // Тестовый запуск (CRUMB_DEMO) не должен переписывать регистрацию установленного Crumb.
+  if (!qEnvironmentVariableIsSet("CRUMB_DEMO")) registerBrowser();
   recheck();
 }
 
