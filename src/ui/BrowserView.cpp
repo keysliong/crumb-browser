@@ -5,6 +5,7 @@
 #include <QScreen>
 #include <QTimer>
 #include <QUrl>
+#include <mutex>
 
 #include "cef/BrowserClient.h"
 #include "cef/CefRuntime.h"
@@ -21,7 +22,23 @@ namespace crumb {
 
 namespace {
 CefString toCef(const QString& s) { return CefString(s.toStdWString()); }
+
+std::mutex g_adoptMutex;
+QHash<int, std::shared_ptr<ViewLink>> g_adopt;
+int g_adoptNext = 0;
 }  // namespace
+
+int BrowserView::registerAdoption(std::shared_ptr<ViewLink> link) {
+  std::lock_guard lock(g_adoptMutex);
+  const int token = ++g_adoptNext;
+  g_adopt.insert(token, std::move(link));
+  return token;
+}
+
+std::shared_ptr<ViewLink> BrowserView::takeAdoption(int token) {
+  std::lock_guard lock(g_adoptMutex);
+  return g_adopt.take(token);
+}
 
 BrowserView::BrowserView(QQuickItem* parent)
     : QQuickItem(parent), link_(std::make_shared<ViewLink>()) {
@@ -55,6 +72,32 @@ void BrowserView::componentComplete() {
 void BrowserView::tryCreate() {
   if (browser_ || creating_ || !isComponentComplete()) return;
   if (!CefRuntime::instance()->ready() || !window()) return;
+
+  // Принять окно, которое Chromium уже создал для этой вкладки.
+  if (adoptToken_ > 0) {
+    std::shared_ptr<ViewLink> l = takeAdoption(adoptToken_);
+    adoptToken_ = 0;
+    if (l) {
+      {
+        std::lock_guard old(link_->mutex);
+        link_->view = nullptr;
+      }
+      CefRefPtr<CefBrowser> b;
+      quintptr h = 0;
+      {
+        std::lock_guard lock(l->mutex);
+        l->view = this;
+        host_ = l->host;
+        b = l->pending;
+        h = l->pendingHwnd;
+        l->pending = nullptr;
+      }
+      link_ = l;
+      if (b) attachBrowser(b, h);
+      else creating_ = true;   // OnAfterCreated придёт позже — уже к этой вкладке
+      return;
+    }
+  }
   creating_ = true;
 
   const QRect r = physicalRect();
@@ -77,6 +120,11 @@ void BrowserView::tryCreate() {
 }
 
 void BrowserView::attachBrowser(CefRefPtr<CefBrowser> browser, quintptr hwnd) {
+  if (browser_ && browser_->IsSame(browser)) return;
+  if (closingByUs_) {   // вкладку уже закрыли (выход), а браузер только появился
+    browser->GetHost()->CloseBrowser(true);
+    return;
+  }
   browser_ = browser;
   hwnd_ = hwnd;
   creating_ = false;
@@ -204,8 +252,20 @@ QRect BrowserView::physicalRect() const {
 }
 
 void BrowserView::syncGeometry() {
-  if (!hwnd_) return;
   const QRect r = physicalRect();
+  if (window()) {
+    // Положение для новых окон, которые Chromium создаёт из этой вкладки.
+    std::lock_guard lock(link_->mutex);
+    link_->rect = r;
+    link_->parentWindow = window()->winId();
+  }
+  if (!hwnd_) return;
+#if defined(_WIN32)
+  // Chromium иногда сам снова показывает своё окно (медиа, фокус) — у спрятанной
+  // вкладки оно должно оставаться спрятанным, иначе её страница проступает поверх.
+  if (!isVisible() && ::IsWindowVisible(reinterpret_cast<HWND>(host_ ? host_ : hwnd_)))
+    native::setVisible(host_ ? host_ : hwnd_, false);
+#endif
   if (r == lastRect_) return;
   lastRect_ = r;
   if (host_) {

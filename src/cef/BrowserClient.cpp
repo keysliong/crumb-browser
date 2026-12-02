@@ -14,6 +14,7 @@
 #include "include/cef_command_ids.h"
 #include "include/cef_image.h"
 #include "ui/BrowserView.h"
+#include "ui/NativeWindow.h"
 
 namespace crumb {
 
@@ -88,8 +89,14 @@ bool BrowserClient::OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, in
                                   CefLifeSpanHandler::WindowOpenDisposition disposition, bool, const CefPopupFeatures&,
                                   CefWindowInfo& windowInfo, CefRefPtr<CefClient>& client, CefBrowserSettings&,
                                   CefRefPtr<CefDictionaryValue>&, bool*) {
-  // window.open(url, name, "width=…") — настоящее окно со связью window.opener,
-  // как в Chrome (вход через Google на claude.ai и т.п.). Своё окно Chrome-стиля.
+  // window.open / вход через Google и т.п. — вкладкой Crumb, но это то самое окно,
+  // которое создал сайт: связь window.opener сохраняется, вход работает.
+  const QString target = qs(target_url);
+  if ((disposition == CEF_WOD_NEW_POPUP || disposition == CEF_WOD_NEW_FOREGROUND_TAB ||
+       disposition == CEF_WOD_NEW_WINDOW) &&
+      prepareAdoption(windowInfo, client, target, false))
+    return false;
+  // Запасной путь: настоящее окно Chrome-стиля со связью window.opener.
   if (disposition == CEF_WOD_NEW_POPUP) {
     windowInfo.runtime_style = CEF_RUNTIME_STYLE_CHROME;
     client = new PopupClient();
@@ -106,6 +113,14 @@ void BrowserClient::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
   CefRuntime::instance()->browserCreated();
   CefRuntime::instance()->trackBrowser(browser, true);
   const auto hwnd = (quintptr)browser->GetHost()->GetWindowHandle();
+  {
+    // Вкладка, которая примет это окно, может ещё не существовать — запомним.
+    std::lock_guard lock(link_->mutex);
+    if (!link_->view) {
+      link_->pending = browser;
+      link_->pendingHwnd = hwnd;
+    }
+  }
   toView([browser, hwnd](BrowserView* v) { v->attachBrowser(browser, hwnd); });
 }
 
@@ -350,7 +365,61 @@ void BrowserClient::OnFindResult(CefRefPtr<CefBrowser>, int, int count, const Ce
   toView([=](BrowserView* v) { emit v->findResult(count, active, finalUpdate); });
 }
 
-bool BrowserClient::OnChromeCommand(CefRefPtr<CefBrowser>, int id, cef_window_open_disposition_t) {
+bool BrowserClient::prepareAdoption(CefWindowInfo& info, CefRefPtr<CefClient>& client, const QString& url,
+                                    bool devtools) {
+  QRect r;
+  quintptr parent = 0;
+  {
+    std::lock_guard lock(link_->mutex);
+    if (!link_->view) return false;
+    r = link_->rect;
+    parent = link_->parentWindow;
+  }
+  if (!parent || r.width() < 2 || r.height() < 2) return false;
+  auto nl = std::make_shared<ViewLink>();
+  nl->rect = r;
+  nl->parentWindow = parent;
+  if (native::usesHost()) {
+    nl->host = native::childHost(parent, r, false);   // покажет вкладка, когда примет окно
+    info.SetAsChild((CefWindowHandle)nl->host, CefRect(0, 0, r.width(), r.height()));
+  } else {
+    info.SetAsChild((CefWindowHandle)parent, CefRect(r.x(), r.y(), r.width(), r.height()));
+  }
+  info.runtime_style = CEF_RUNTIME_STYLE_CHROME;
+  client = new BrowserClient(nl);
+  const int token = BrowserView::registerAdoption(nl);
+  toView([token, url, devtools](BrowserView* v) { emit v->adoptRequested(token, url, devtools); });
+  return true;
+}
+
+void BrowserClient::openDevTools(CefRefPtr<CefBrowser> browser, const CefPoint& at, bool toggle) {
+  CefRefPtr<CefBrowserHost> host = browser->GetHost();
+  if (host->HasDevTools()) {
+    // Уже открыты (вкладкой): F12 закрывает, «Просмотреть код» — показывает элемент.
+    if (toggle) host->CloseDevTools();
+    else host->ShowDevTools(CefWindowInfo(), nullptr, CefBrowserSettings(), at);
+    return;
+  }
+  CefWindowInfo info;
+  CefRefPtr<CefClient> client;
+  if (!prepareAdoption(info, client, QString(), true)) client = nullptr;
+  host->ShowDevTools(info, client, CefBrowserSettings(), at);
+}
+
+bool BrowserClient::OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>,
+                                         CefRefPtr<CefContextMenuParams> params, int command_id, EventFlags) {
+  if (command_id != IDC_CONTENT_CONTEXT_INSPECTELEMENT) return false;
+  openDevTools(browser, CefPoint(params->GetXCoord(), params->GetYCoord()), false);
+  return true;
+}
+
+bool BrowserClient::OnChromeCommand(CefRefPtr<CefBrowser> browser, int id, cef_window_open_disposition_t) {
+  // DevTools (F12, Ctrl+Shift+I/J/C) — вкладкой Crumb, а не отдельным окном Chromium.
+  if (id == IDC_DEV_TOOLS || id == IDC_DEV_TOOLS_CONSOLE || id == IDC_DEV_TOOLS_DEVICES ||
+      id == IDC_DEV_TOOLS_INSPECT || id == IDC_DEV_TOOLS_TOGGLE) {
+    openDevTools(browser, CefPoint(), id == IDC_DEV_TOOLS || id == IDC_DEV_TOOLS_TOGGLE);
+    return true;
+  }
   if (id == IDC_FOCUS_LOCATION) {
     toView([](BrowserView* v) { emit v->addressFocusRequested(); });
     return true;

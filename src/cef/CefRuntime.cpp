@@ -141,6 +141,17 @@ void CefRuntime::requestQuit() {
   }
   quitting_ = true;
   emit closeAllBrowsers();
+  // Закрыть и то, что не принадлежит вкладкам: всплывающие окна, DevTools, окна Chromium.
+  postToCefUi([this] {
+    std::vector<CefRefPtr<CefBrowser>> all;
+    {
+      std::lock_guard lock(mutex_);
+      all = live_;
+    }
+    for (auto& b : all) b->GetHost()->CloseBrowser(true);
+  });
+  // Если какое-то окно так и не закрылось — не висим вечно.
+  QTimer::singleShot(5000, QCoreApplication::instance(), [] { QCoreApplication::quit(); });
 }
 
 void CefRuntime::setPageColorScheme(bool dark, quint32 argb) {

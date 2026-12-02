@@ -33,6 +33,9 @@ class BrowserView : public QQuickItem {
   Q_PROPERTY(bool canGoForward READ canGoForward NOTIFY loadingStateChanged)
   Q_PROPERTY(double progress READ progress NOTIFY progressChanged)
   Q_PROPERTY(QString favicon READ favicon NOTIFY faviconChanged)
+  // >0 — не создавать браузер, а принять окно, которое Chromium уже создал
+  // (всплывающее окно с window.opener, DevTools). См. adoptRequested.
+  Q_PROPERTY(int adoptToken READ adoptToken WRITE setAdoptToken NOTIFY adoptTokenChanged)
 
  public:
   // Команды Chrome (include/cef_command_ids.h), которые выполняет интерфейс Crumb.
@@ -60,6 +63,12 @@ class BrowserView : public QQuickItem {
   bool canGoForward() const { return canGoForward_; }
   double progress() const { return progress_; }
   QString favicon() const { return favicon_; }
+  int adoptToken() const { return adoptToken_; }
+  void setAdoptToken(int t) { if (t != adoptToken_) { adoptToken_ = t; emit adoptTokenChanged(); } }
+
+  // Окна, ждущие свою вкладку (из потока CEF → в поток Qt).
+  static int registerAdoption(std::shared_ptr<ViewLink> link);
+  static std::shared_ptr<ViewLink> takeAdoption(int token);
 
   // Текст из адресной строки: адрес или поисковый запрос.
   Q_INVOKABLE void navigate(const QString& input);
@@ -102,6 +111,9 @@ class BrowserView : public QQuickItem {
   void consoleMessage(const QString& message);
   // Страница закрылась сама (window.close()), а не по нашей команде.
   void pageClosed();
+  // Chromium открыл окно, которому нужна своя вкладка: всплывающее (url) или DevTools.
+  void adoptRequested(int token, const QString& url, bool devtools);
+  void adoptTokenChanged();
   // Результат поиска по странице: всего совпадений и номер текущего (с 1).
   void findResult(int count, int active, bool finalUpdate);
   // Страница попыталась открыть системную страницу Chromium (chrome://…) — переход отменён.
@@ -123,7 +135,8 @@ class BrowserView : public QQuickItem {
   std::shared_ptr<ViewLink> link_;
   CefRefPtr<CefBrowser> browser_;
   quintptr hwnd_ = 0;
-  quintptr host_ = 0;   // Linux: промежуточное окно X11 (см. native::childHost)
+  quintptr host_ = 0;
+  int adoptToken_ = 0;   // Linux: промежуточное окно X11 (см. native::childHost)
   bool creating_ = false;
   bool closingByUs_ = false;
   QString favicon_;

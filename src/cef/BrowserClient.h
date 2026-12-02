@@ -3,6 +3,7 @@
 // (в BrowserView, который живёт в потоке Qt) пересылаем через очередь событий.
 
 #include <QPointer>
+#include <QRect>
 #include <QString>
 #include <memory>
 #include <mutex>
@@ -18,6 +19,14 @@ class BrowserView;
 struct ViewLink {
   std::mutex mutex;
   BrowserView* view = nullptr;
+  // Где сейчас страница (пишет BrowserView): по этим данным из потока CEF
+  // создаются новые окна — всплывающие и DevTools — сразу на месте страницы.
+  quintptr parentWindow = 0;
+  QRect rect;
+  // Окно, созданное Chromium раньше, чем вкладка Crumb, которая его примет.
+  CefRefPtr<CefBrowser> pending;
+  quintptr pendingHwnd = 0;
+  quintptr host = 0;   // Linux: окно-хост (native::childHost)
 };
 
 class BrowserClient final : public CefClient,
@@ -51,6 +60,10 @@ class BrowserClient final : public CefClient,
   // (окна инкогнито, Google Lens, перевод, отправка на устройства и т.п.).
   void OnBeforeContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                            CefRefPtr<CefContextMenuParams> params, CefRefPtr<CefMenuModel> model) override;
+  // «Просмотреть код» — DevTools вкладкой Crumb.
+  bool OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                            CefRefPtr<CefContextMenuParams> params, int command_id,
+                            EventFlags event_flags) override;
 
   // CefFindHandler — результат поиска по странице («3 из 17»).
   void OnFindResult(CefRefPtr<CefBrowser> browser, int identifier, int count, const CefRect& selectionRect,
@@ -107,6 +120,12 @@ class BrowserClient final : public CefClient,
  private:
   template <class F>
   void toView(F&& fn) { postToView(link_, std::forward<F>(fn)); }
+
+  // Новое окно Chromium (всплывающее или DevTools) — внутри окна Crumb на месте
+  // страницы; вкладку, которая его «примет», создаёт QML. false — положение страницы
+  // ещё неизвестно, пусть Chromium откроет окно сам.
+  bool prepareAdoption(CefWindowInfo& info, CefRefPtr<CefClient>& client, const QString& url, bool devtools);
+  void openDevTools(CefRefPtr<CefBrowser> browser, const CefPoint& at, bool toggle);
 
   std::shared_ptr<ViewLink> link_;
   IMPLEMENT_REFCOUNTING(BrowserClient);

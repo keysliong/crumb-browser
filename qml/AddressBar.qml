@@ -32,7 +32,13 @@ Rectangle {
         showUrl()
     }
 
+    // Набранный, но не отправленный текст. Как в Chrome: не пропадает, если окно
+    // свернули или переключились в другую программу; сбрасывается Esc, сменой
+    // вкладки или переходом страницы.
+    property bool dirty: false
+
     function showUrl() {
+        dirty = false
         input.text = url
         input.cursorPosition = 0   // начало адреса (домен) всегда видно
     }
@@ -95,11 +101,11 @@ Rectangle {
                 bar.editingStarted()
                 Qt.callLater(selectAll)
             } else {
-                bar.showUrl()
+                if (!bar.dirty) bar.showUrl()
                 bar.editingFinished()
             }
         }
-        onTextEdited: bar.typed(text)
+        onTextEdited: { bar.dirty = true; bar.typed(text) }
         Keys.onUpPressed: bar.arrow(-1)
         Keys.onDownPressed: bar.arrow(1)
         onAccepted: {

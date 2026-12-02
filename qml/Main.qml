@@ -50,10 +50,11 @@ Window {
 
     function pageAt(i) { return i >= 0 && i < pages.count ? pages.itemAt(i) : null }
 
-    function newTab(kind, url, index, activate, groupId) {
+    function newTab(kind, url, index, activate, groupId, adopt) {
         const at = (index === undefined || index < 0 || index > tabs.count) ? tabs.count : index
         tabs.insert(at, { uid: nextUid++, kind: kind, url: url || "", webStarted: kind === "web",
-                          fromHome: false, groupId: groupId === undefined ? -1 : groupId, lazy: false, savedTitle: "" })
+                          fromHome: false, groupId: groupId === undefined ? -1 : groupId, lazy: false, savedTitle: "",
+                          adopt: adopt || 0 })
         if (activate === undefined || activate) {
             currentIndex = at
             if (kind === "home") Qt.callLater(() => toolbarAddress.focusAddress())
@@ -667,6 +668,7 @@ Window {
                     required property int groupId
                     required property bool lazy
                     required property string savedTitle
+                    required property int adopt
 
                     anchors.fill: parent
                     onCurrentUrlChanged: win.scheduleSave()
@@ -756,6 +758,10 @@ Window {
                         sourceComponent: BrowserView {
                             id: bv
                             initialUrl: pageItem.url
+                            adoptToken: pageItem.adopt
+                            // Окно, созданное сайтом (вход через Google…) или DevTools, — своей вкладкой.
+                            onAdoptRequested: (token, target, devtools) =>
+                                win.newTab("web", target, pageItem.index + 1, true, pageItem.groupId, token)
                             onAddressFocusRequested: toolbarAddress.focusAddress()
                             onPopupRequested: (target, background) => win.newTab("web", target, pageItem.index + 1, !background, pageItem.groupId)
                             onChromeCommand: (id) => win.command(id, pageItem.index)
@@ -1244,6 +1250,7 @@ Window {
         for (let i = 0; i < tabs.count; ++i) {
             const m = tabs.get(i), p = pageAt(i)
             const url = m.kind === "web" ? ((p && p.currentUrl) || m.url) : ""
+            if (/^devtools:/.test(url)) continue   // DevTools после перезапуска не нужны
             t.push({ kind: m.kind, url: url, title: p ? p.title : m.savedTitle, groupId: m.groupId })
         }
         const g = []
@@ -1304,7 +1311,7 @@ Window {
             if (i === cur || curNew < 0) curNew = tabs.count
             // Сайты загружаются, только когда вкладку откроют, — запуск остаётся быстрым.
             tabs.append({ uid: nextUid++, kind: web ? "web" : x.kind, url: web ? x.url : "", webStarted: false,
-                          fromHome: false, groupId: gid, lazy: web, savedTitle: x.title || "" })
+                          fromHome: false, groupId: gid, lazy: web, savedTitle: x.title || "", adopt: 0 })
         }
         const added = tabs.count - firstNew
         if (added > 0) {
