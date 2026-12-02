@@ -38,6 +38,7 @@ class BrowserClient final : public CefClient,
                             public CefDownloadHandler,
                             public CefFindHandler,
                             public CefRequestHandler,
+                            public CefResourceRequestHandler,
                             public CefContextMenuHandler {
  public:
   explicit BrowserClient(std::shared_ptr<ViewLink> link) : link_(std::move(link)) {}
@@ -56,6 +57,20 @@ class BrowserClient final : public CefClient,
   // вместо них — свои страницы Crumb или ничего.
   bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request,
                       bool user_gesture, bool is_redirect) override;
+  // Каждый запрос страницы проходит через OnBeforeResourceLoad (и после перенаправлений).
+  CefRefPtr<CefResourceRequestHandler> GetResourceRequestHandler(
+      CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest>, bool, bool, const CefString&,
+      bool&) override {
+    return this;
+  }
+  // Убираем заголовки Sec-Fetch-*: при перенаправлении CEF возвращает в сеть заголовки,
+  // которые сеть сама и добавила (Sec-Fetch-Storage-Access), и Chromium отвергает запрос
+  // как подделанный страницей («Forbidden Sec- header from renderer»). Из-за этого не
+  // загружались скрипты с перенаправлением на другой сайт — в т.ч. капча Cloudflare Turnstile.
+  // Правильные Sec-Fetch-* сеть добавит заново.
+  ReturnValue OnBeforeResourceLoad(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                                   CefRefPtr<CefRequest> request, CefRefPtr<CefCallback> callback) override;
+
   // CefContextMenuHandler — убираем из меню Chrome пункты, которых в Crumb нет
   // (окна инкогнито, Google Lens, перевод, отправка на устройства и т.п.).
   void OnBeforeContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,

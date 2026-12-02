@@ -309,6 +309,26 @@ bool isSystemUrl(const QString& u) {
 }
 }  // namespace
 
+CefResourceRequestHandler::ReturnValue BrowserClient::OnBeforeResourceLoad(CefRefPtr<CefBrowser>,
+                                                                          CefRefPtr<CefFrame>,
+                                                                          CefRefPtr<CefRequest> request,
+                                                                          CefRefPtr<CefCallback>) {
+  CefRequest::HeaderMap headers;
+  request->GetHeaderMap(headers);
+  bool changed = false;
+  for (auto it = headers.begin(); it != headers.end();) {
+    const QString name = QString::fromStdWString(it->first.ToWString());
+    if (name.startsWith(QLatin1String("sec-fetch-"), Qt::CaseInsensitive)) {
+      it = headers.erase(it);
+      changed = true;
+    } else {
+      ++it;
+    }
+  }
+  if (changed) request->SetHeaderMap(headers);
+  return RV_CONTINUE;
+}
+
 bool BrowserClient::OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request,
                                    bool user_gesture, bool) {
   const QString url = qs(request->GetURL());
